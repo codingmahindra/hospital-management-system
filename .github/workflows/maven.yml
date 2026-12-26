@@ -46,3 +46,37 @@ jobs:
           payload=$(jq -nc --arg password "$DEMO_READER_PASSWORD" '{username:"reader", password:$password}')
           token=$(curl -fsS -H 'Content-Type: application/json' --data "$payload" http://127.0.0.1:18080/api/auth/token | jq -er .accessToken)
           curl -fsS -H "Authorization: Bearer $token" http://127.0.0.1:18080/api/appointments | jq -e 'type == "array"' >/dev/null
+
+          BASE=http://127.0.0.1:18080
+          APPOINTMENTS="$BASE/api/appointments"
+          curl -fsS "$BASE/dashboard" >/dev/null
+          echo 'PASS: OpenAPI and dashboard available'
+          expect_status() {
+            local expected="$1" actual
+            shift
+            actual=$(curl -sS -o /dev/null -w '%{http_code}' "$@")
+            if [ "$actual" != "$expected" ]; then
+              echo "Expected HTTP $expected, received HTTP $actual" >&2
+              return 1
+            fi
+          }
+          scheduler_payload=$(jq -nc --arg password "$DEMO_SCHEDULER_PASSWORD" '{username:"scheduler",password:$password}')
+          scheduler=$(curl -fsS -H 'Content-Type: application/json' --data "$scheduler_payload" "$BASE/api/auth/token" | jq -er .accessToken)
+          echo "::add-mask::$scheduler"
+          echo "::add-mask::$token"
+          expect_status 401 "$APPOINTMENTS"
+          echo 'PASS: anonymous access rejected; reader authentication accepted'
+          patient='{"code":"CI-PATIENT","displayName":"Fictional CI patient"}'
+          doctor='{"code":"CI-DOCTOR","displayName":"Fictional CI doctor","specialty":"General"}'
+          expect_status 201 -H "Authorization: Bearer $scheduler" -H 'Content-Type: application/json' --data "$patient" "$APPOINTMENTS/directory/patients"
+          expect_status 201 -H "Authorization: Bearer $scheduler" -H 'Content-Type: application/json' --data "$doctor" "$APPOINTMENTS/directory/doctors"
+          echo 'PASS: fictional patient and doctor registered'
+          day=$(date -u -d '+2 days' +%F)
+          slot="$day"T10:30:00
+          booking=$(jq -nc --arg slot "$slot" '{visitorCode:"CI-PATIENT",providerCode:"CI-DOCTOR",slot:$slot}')
+          expect_status 403 -H "Authorization: Bearer $token" -H 'Content-Type: application/json' --data "$booking" "$APPOINTMENTS"
+          expect_status 201 -H "Authorization: Bearer $scheduler" -H 'Content-Type: application/json' --data "$booking" "$APPOINTMENTS"
+          expect_status 409 -H "Authorization: Bearer $scheduler" -H 'Content-Type: application/json' --data "$booking" "$APPOINTMENTS"
+          echo 'PASS: reader write denied, scheduler booking created, duplicate slot rejected'
+          curl -fsS -G -H "Authorization: Bearer $token" --data-urlencode 'providerCode=CI-DOCTOR' --data-urlencode "date=$day" --data-urlencode 'timing=upcoming' "$APPOINTMENTS/reports" | jq -e '.total == 1 and .upcoming == 1 and .past == 0 and .appointments[0].visitorCode == "CI-PATIENT"' >/dev/null
+          echo 'PASS: filtered report returns the scheduled appointment'
