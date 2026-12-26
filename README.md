@@ -1,5 +1,10 @@
 # Hospital Management System | Spring Boot REST API
 
+[![Java 21 Maven CI](https://github.com/codingmahindra/hospital-management-system/actions/workflows/maven.yml/badge.svg)](https://github.com/codingmahindra/hospital-management-system/actions)
+
+**Project resources:** [Verified end-to-end demo](https://github.com/codingmahindra/hospital-management-system/actions/runs/51954330229) · [Development roadmap](https://github.com/users/codingmahindra/projects/1) · [Interview walkthrough](INTERVIEW_WALKTHROUGH.md) · [Security and production-readiness plan](SECURITY_ROADMAP.md)
+
+
 A Java backend portfolio learning project for registering fictional patient and doctor profiles, scheduling appointments, and reviewing appointment activity. This is an original AI-assisted practice implementation inspired by hospital-management learning requirements, not a production hospital system.
 
 ## Features
