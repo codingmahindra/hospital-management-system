@@ -119,4 +119,16 @@ class AppointmentApiTests {
         mvc.perform(get("/dashboard")).andExpect(status().isOk());
         mvc.perform(get(APPOINTMENTS+"/reports")).andExpect(status().isUnauthorized());
     }
+    @Test void tamperedBearerTokenIsRejected()throws Exception{
+        String auth=reader();
+        int signatureStart=auth.lastIndexOf('.')+1;
+        char original=auth.charAt(signatureStart);
+        char replacement=original=='A'?'B':'A';
+        String tampered=auth.substring(0,signatureStart)+replacement+auth.substring(signatureStart+1);
+        mvc.perform(get(APPOINTMENTS).header("Authorization",tampered)).andExpect(status().isUnauthorized());
+    }
+    @Test void reportRejectsUnsupportedTimingFilter()throws Exception{
+        mvc.perform(get(APPOINTMENTS+"/reports").header("Authorization",reader()).param("timing","unsupported"))
+                .andExpect(status().isBadRequest());
+    }
 }
