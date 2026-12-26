@@ -1,99 +1,92 @@
-# Hospital Management System — Secure Appointment API
+# Hospital Management System | Spring Boot REST API
 
-Java 21 · Spring Boot · Spring Security · JWT · JPA · H2/MySQL · OpenAPI · Docker
+A Java backend portfolio learning project for registering fictional patient and doctor profiles, scheduling appointments, and reviewing appointment activity. This is an original AI-assisted practice implementation inspired by hospital-management learning requirements, not a production hospital system.
 
-A portfolio learning project focused on appointment scheduling, layered backend architecture and secure API access. A fresh AI-assisted implementation for practice, not a republished training institute project.
+## Features
 
-> **Local demo only.** Use fictional identifiers. This project is not a clinical system, does not process real patient data, and is not production-ready.
+- Patient and doctor directory: create, list, look up and update fictional profiles.
+- Appointment scheduling: book, list, look up, reschedule and cancel; registered codes and future half-hour slots required; duplicate provider slots rejected.
+- Reporting: filtered appointment counts, doctor breakdown and schedule by date and upcoming/past timing.
+- Local browser dashboard at `/dashboard`, with JWT login and report filters.
+- REST API, input validation, centralized error handling and layered architecture.
+- Spring Security, BCrypt, JWT bearer authorization and separate scheduler/reader permissions.
+- Spring Data JPA with H2 for local development; optional MySQL profile.
+- Swagger/OpenAPI, integration tests, Docker and GitHub Actions build verification.
 
 ## Architecture
 
 ```mermaid
 flowchart LR
-    A[Client] --> B[JWT security filter]
-    B --> C[REST controller and DTOs]
-    C --> D[Appointment service]
-    D --> E[JPA repository]
-    E --> F[(H2 or MySQL)]
-    C --> G[Global exception handler]
+    A[Browser / API client] --> B[Spring Security]
+    B --> C[REST controllers]
+    C --> D[Service layer]
+    D --> E[JPA repositories]
+    E --> F[(H2 / MySQL)]
 ```
 
-## Features
-- Create, list, view, reschedule and cancel appointments.
-- Request validation and database uniqueness to prevent duplicate provider slots.
-- Optimistic concurrency control with JPA.
-- BCrypt password encoding and signed, expiring JWTs.
-- Stateless authorization: scheduler can read/write; reader can only read.
-- Swagger UI, structured HTTP errors and environment-based configuration.
-- Six API integration test scenarios and GitHub Actions Maven verification.
-- Multi-stage Docker build, non-root runtime.
+## Run locally
 
-## Quick start — Windows PowerShell
-
-Requires Java 21 and Maven 3.9+. Before launch, set two distinct demo passwords, minimum 12 characters, and a random 32-byte signing key. These values stay local; never commit them.
+Prerequisites: Java 21 and Maven. In PowerShell, set temporary demonstration credentials (do not commit passwords):
 
 ```powershell
-$env:DEMO_SCHEDULER_PASSWORD = Read-Host "Set a local scheduler password"
-$env:DEMO_READER_PASSWORD = Read-Host "Set a different local reader password"
+$env:DEMO_SCHEDULER_PASSWORD = Read-Host "Scheduler demo password"
+$env:DEMO_READER_PASSWORD = Read-Host "Reader demo password"
 $key = New-Object byte[] 32
 $rng = [System.Security.Cryptography.RandomNumberGenerator]::Create()
 $rng.GetBytes($key)
-$rng.Dispose()
 $env:JWT_SECRET = [Convert]::ToBase64String($key)
+$rng.Dispose()
 mvn clean verify
 mvn spring-boot:run
 ```
 
-Open http://localhost:8080/swagger-ui.html. The default server listens only on loopback.
+- API documentation: http://localhost:8080/swagger-ui.html
+- Appointment dashboard: http://localhost:8080/dashboard
+- Demo data is intentionally not seeded: use fictional codes and labels only.
 
-### Authentication and endpoints
+## Try the API
 
-| Method | Path | Access |
-|---|---|---|
-| POST | /api/auth/token | Sign in with local credentials |
-| GET | /api/appointments | Reader or scheduler |
-| GET | /api/appointments/{id} | Reader or scheduler |
-| POST | /api/appointments | Scheduler |
-| PATCH | /api/appointments/{id} | Scheduler |
-| DELETE | /api/appointments/{id} | Scheduler |
-
-1. In Swagger, call POST /api/auth/token with username scheduler or reader and the corresponding local password.
-2. Copy the returned accessToken into Swagger's Authorize dialog (Bearer scheme). Tokens expire after 30 minutes.
-3. For a booking, use a future local date on the hour or half-hour and fictional codes.
+1. Send POST `/api/auth/token` with `{"username":"scheduler","password":"YOUR_LOCAL_PASSWORD"}`.
+2. Copy the returned access token into Swagger Authorize (Bearer token).
+3. Register a fictional patient using POST `/api/appointments/directory/patients`:
 
 ```json
-{
-  "visitorCode": "DEMO-001",
-  "providerCode": "PROVIDER-A",
-  "slot": "2027-01-15T10:30:00"
-}
+{"code":"DEMO-001","displayName":"Demo patient"}
 ```
 
-Replace the example date with a future date. PATCH accepts an object containing a new slot. Duplicate provider slots return 409 Conflict. Invalid input returns 400; missing records return 404; anonymous access returns 401; insufficient role returns 403.
+4. Register a fictional doctor using POST `/api/appointments/directory/doctors`:
 
-### MySQL option
-
-Create a disposable local database hospital_demo and user. Set DB_URL, DB_USERNAME, DB_PASSWORD, then set SPRING_PROFILES_ACTIVE=mysql. H2 is the default for zero external database setup; its data disappears on process shutdown.
-
-### Docker
-
-After setting the three security environment variables in the current shell:
-
-```powershell
-docker build -t hospital-api .
-docker run --rm -p 127.0.0.1:8080:8080 -e DEMO_SCHEDULER_PASSWORD -e DEMO_READER_PASSWORD -e JWT_SECRET hospital-api
+```json
+{"code":"PROVIDER-A","displayName":"Demo doctor","specialty":"General"}
 ```
 
-The Dockerfile runs Maven verification during build. Runtime binds inside the container, but the port mapping exposes it only on your machine.
+5. Book an appointment with POST `/api/appointments`. Choose a future date and a time on the hour or half-hour:
 
-## Interview discussion
+```json
+{"visitorCode":"DEMO-001","providerCode":"PROVIDER-A","slot":"2030-01-15T10:30:00"}
+```
 
-- Request flow: security filter, DispatcherServlet, controller, service, repository, database.
-- Authentication vs authorization, stateless requests and JWT expiration.
-- DTO validation versus business rules; why database uniqueness matters.
-- GET, POST, PATCH, DELETE; status codes; RestControllerAdvice.
-- Why BCrypt, environment configuration, and tests are important.
+6. Open the dashboard and log in with either demo role, or GET `/api/appointments/reports?providerCode=PROVIDER-A&timing=upcoming`.
 
-## Scope and limitations
+| Method | Route | Purpose |
+|---|---|---|
+| POST | /api/auth/token | Obtain bearer token |
+| GET / POST | /api/appointments/directory/patients | List / register patients |
+| GET / PATCH | /api/appointments/directory/patients/{code} | Read / update patient |
+| GET / POST | /api/appointments/directory/doctors | List / register doctors |
+| GET / PATCH | /api/appointments/directory/doctors/{code} | Read / update doctor |
+| GET / POST | /api/appointments | List / book appointments |
+| GET / PATCH / DELETE | /api/appointments/{id} | Look up / reschedule / cancel |
+| GET | /api/appointments/reports | Filter counts and schedule |
 
-Accounts are local configured demo users, not a full user registration database. Patient/doctor codes are fictional identifiers, not medical records. There is no MFA, refresh-token rotation, revocation, rate limiting, audit trail, TLS termination, report storage or clinical workflow. Do not deploy publicly. CI status can be checked on the Actions tab; Docker execution has not been validated locally.
+Scheduler: read and write. Reader: read-only. All data endpoints require a token.
+
+## Quality and limitations
+
+Integration tests exercise authorization, validation, duplicate slots, directory operations and report filtering. GitHub Actions checks the Maven build and container image. See the Actions tab for actual results.
+
+This is a local demonstration: no real patient records, medical files, public deployment, production identity management, or compliance claims. Appointment references are validated directory codes rather than database foreign keys. Reporting loads the demo schedule in memory; production systems would need paginated queries, migrations, persistent identity, appropriate access controls, audit trails, rate limiting and a deployment security review.
+
+## Interview topics
+
+DispatcherServlet routing, RestController vs Controller, dependency injection, service/repository responsibilities, transaction boundaries, validation, exception handlers, REST semantics, JWT authentication, role authorization, database uniqueness constraints, and integration testing.
