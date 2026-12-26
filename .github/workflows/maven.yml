@@ -10,12 +10,39 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           persist-credentials: false
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '21'
           cache: maven
       - run: mvn -B -ntp clean verify
+  container:
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Build container
+        run: docker build -t hospital-api:ci .
+      - name: Smoke test authenticated local endpoint
+        shell: bash
+        run: |
+          set -euo pipefail
+          export DEMO_SCHEDULER_PASSWORD=$(openssl rand -hex 16)
+          export DEMO_READER_PASSWORD=$(openssl rand -hex 16)
+          export JWT_SECRET=$(openssl rand -base64 32)
+          docker run --rm -d --name hospital-smoke -p 127.0.0.1:18080:8080 -e DEMO_SCHEDULER_PASSWORD -e DEMO_READER_PASSWORD -e JWT_SECRET hospital-api:ci
+          trap 'docker rm -f hospital-smoke >/dev/null 2>&1 || true' EXIT
+          for i in {1..40}; do
+            if curl -fsS http://127.0.0.1:18080/v3/api-docs >/dev/null; then break; fi
+            sleep 2
+          done
+          curl -fsS http://127.0.0.1:18080/v3/api-docs >/dev/null
+          payload=$(jq -nc --arg password "$DEMO_READER_PASSWORD" '{username:"reader", password:$password}')
+          token=$(curl -fsS -H 'Content-Type: application/json' --data "$payload" http://127.0.0.1:18080/api/auth/token | jq -er .accessToken)
+          curl -fsS -H "Authorization: Bearer $token" http://127.0.0.1:18080/api/appointments | jq -e 'type == "array"' >/dev/null
